@@ -3,7 +3,8 @@
 A dark, floating habit tracker with a small creature that eats your ratings.
 
 - Tap the water to add a habit, tap a bubble to rate today from 1 to 5, double-tap to pop it, hold to rename it.
-- Swipe to the month view. Tap a day to see or fix its ratings. Popped habits stay in the log.
+- Drag the creature anywhere, or tap it to say hi.
+- Swipe to the month view. The small speaker at the bottom mutes the sounds. Tap a day to see or fix its ratings. Popped habits stay in the log.
 - Days reset at 4am in your phone's time zone.
 
 Install on iPhone: open the site in Safari, tap Share, then Add to Home Screen.

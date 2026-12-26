@@ -85,7 +85,10 @@ const canvas = $('water'), g = canvas.getContext('2d');
 let W = 0, H = 0, bubbles = [], orbs = [], sparks = [], motes = [];
 let mode = null;            // null | {type:'rate'|'edit', b, isNew}
 let look = null;            // where the creature is looking
-const blob = { x: 0, y: 0, s: 40, mood: .5, points: 0, rgb: [150, 200, 255], chomp: 0, joy: 0, blink: 3, open: 0 };
+const spot = v => Number.isFinite(v) ? clamp(v, .05, .95) : null;
+const home = { x: spot(prefs.x) ?? .5, y: spot(prefs.y) ?? .4 };   // the creature's resting spot, as a share of the screen
+let drag = null;            // {dx, dy, x, y, moved} while the creature is held
+const blob = { tilt: 0, x: 0, y: 0, s: 40, mood: .5, points: 0, rgb: [150, 200, 255], chomp: 0, joy: 0, blink: 3, open: 0 };
 
 const rgbOf = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16));
 const RGB = COLORS.map(rgbOf);
@@ -113,7 +116,7 @@ function resize() {
   W = w; H = h;
   canvas.width = W * dpr; canvas.height = H * dpr; g.setTransform(dpr, 0, 0, dpr, 0, 0);
   if (old[0]) for (const b of bubbles) { b.x *= W / old[0]; b.y *= H / old[1]; }
-  else { blob.x = W / 2; blob.y = H * .4; }
+  else { blob.x = W * home.x; blob.y = H * home.y; }
   motes = Array.from({ length: 26 }, () => ({ x: Math.random() * W, y: Math.random() * H, r: .6 + Math.random() * 1.4, v: 3 + Math.random() * 7, p: Math.random() * 6 }));
 }
 const baseR = () => clamp(Math.sqrt(W * H * .15 / (Math.max(bubbles.length, 1) * Math.PI)), 34, 54);
@@ -174,8 +177,10 @@ function step(dt, t) {
   const slow = calm ? .15 : 1, R = baseR();
   const size = Math.min(W, H) * .1 * (1 + Math.min(.55, Math.log1p(blob.points / 40) * .2));
   blob.s += (size - blob.s) * dt * 3;
-  blob.x += (W / 2 + Math.sin(t * .23) * W * .1 * slow - blob.x) * dt;
-  blob.y += (H * .4 + Math.sin(t * .37) * H * .035 * slow - blob.y) * dt;
+  const wasX = blob.x, roam = Math.min(W * .1, blob.s);
+  if (drag?.moved) { const k = Math.min(1, dt * 16); blob.x += (drag.x - blob.x) * k; blob.y += (drag.y - blob.y) * k; }
+  else { blob.x += (W * home.x + Math.sin(t * .23) * roam * slow - blob.x) * dt; blob.y += (H * home.y + Math.sin(t * .37) * roam * .75 * slow - blob.y) * dt; }
+  blob.tilt += (clamp((blob.x - wasX) / dt / 900, -.5, .5) - blob.tilt) * Math.min(1, dt * 9);
   blob.rgb = mix(blob.rgb, blob.want || blob.rgb, Math.min(1, dt * 1.5));
   blob.chomp = Math.max(0, blob.chomp - dt * 2.2);
   blob.joy = Math.max(0, blob.joy - dt * .5);
@@ -196,7 +201,7 @@ function step(dt, t) {
     };
     for (const o of bubbles) if (o !== b) push(o.x, o.y, b.r + o.r + 8, 9);
     push(blob.x, blob.y + blob.s * .4, b.r + blob.s * 1.55, 9);
-    const top = 30 + b.r, bot = H - 70 - b.r, L = 8 + b.r;
+    const top = 30 + b.r, bot = H - 34 - b.r, L = 8 + b.r;
     if (b.x < L) b.vx += (L - b.x) * 9 * dt; if (b.x > W - L) b.vx -= (b.x - W + L) * 9 * dt;
     if (b.y < top) b.vy += (top - b.y) * 9 * dt; if (b.y > bot) b.vy -= (b.y - bot) * 9 * dt;
     const f = Math.exp(-dt * .9); b.vx *= f; b.vy *= f;
@@ -208,7 +213,7 @@ function step(dt, t) {
     const e = o.t * o.t * (3 - 2 * o.t), my = blob.y + blob.s * .2;
     o.x = o.x0 + (blob.x - o.x0) * e + Math.sin(o.t * Math.PI) * o.bend;
     o.y = o.y0 + (my - o.y0) * e;
-    if (o.t >= 1) { blob.chomp = 1; blob.joy = o.v / 5; burst(blob.x, my, o.c, 4 + o.v * 3, 70); }
+    if (o.t >= 1) { blob.chomp = 1; blob.joy = o.v / 5; sfx.eat(o.v); burst(blob.x, my, o.c, 4 + o.v * 3, 70); }
   }
   orbs = orbs.filter(o => o.t < 1);
   for (const s of sparks) { s.life -= dt; s.x += s.vx * dt; s.y += s.vy * dt; s.vx *= Math.exp(-dt * 2); s.vy = s.vy * Math.exp(-dt * 2) + 22 * dt; }
@@ -272,7 +277,7 @@ function drawBlob(t) {
   const breathe = calm ? 0 : Math.sin(t * 1.5) * .035, sq = Math.sin(blob.chomp * Math.PI) * .13;
   const sleepy = m < .22 && !blob.joy && !orbs.length;
   glow(c, blob.x, blob.y, s * (3 + m), .22 + m * .32 + blob.joy * .2);
-  g.save(); g.translate(blob.x, blob.y); g.rotate(calm ? 0 : Math.sin(t * .6) * .06); g.scale(1 + breathe + sq, 1 - breathe - sq);
+  g.save(); g.translate(blob.x, blob.y); g.rotate((calm ? 0 : Math.sin(t * .6) * .06) + blob.tilt); g.scale(1 + breathe + sq, 1 - breathe - sq);
   // Tentacles get longer as it grows
   const len = s * (.75 + Math.min(1, blob.points / 500) * .75);
   g.lineCap = 'round';
@@ -348,7 +353,7 @@ function frame(ms) {
 function openRating(b) {
   const R = baseR(), d = R + 42;
   b.home = { x: b.x, y: b.y, until: 0 };
-  mode = { type: 'rate', b, x: clamp(b.x, d + 30, W - d - 30), y: clamp(b.y, d + 60, H - R - 70) };
+  mode = { type: 'rate', b, x: clamp(b.x, d + 30, W - d - 30), y: clamp(b.y, d + 60, H - R - 34) };
   const fan = $('fan');
   fan.setAttribute('aria-label', `Rate ${b.h.name} for today`);
   fan.replaceChildren(...[1, 2, 3, 4, 5].map(v => {
@@ -359,12 +364,13 @@ function openRating(b) {
     el.onclick = () => {
       const next = cur === v ? 0 : v;       // tapping the current value clears it
       rate(today, b.h.id, next);
+      if (next) sfx.rate(v); else sfx.fizzle();
       if (next) orbs.push({ x: b.x, y: b.y, x0: b.x, y0: b.y, t: 0, v, c: RGB[b.h.color], bend: (Math.random() < .5 ? -1 : 1) * 40 });
       b.squish = 1; closeMode();
     };
     return el;
   }));
-  fan.hidden = false; hint();
+  fan.hidden = false; sfx.tap(); hint();
 }
 function openEditor(b, isNew) {
   b.home = { x: b.x, y: b.y, until: 0 };
@@ -378,7 +384,7 @@ function openEditor(b, isNew) {
     el.onclick = () => { b.h.color = i; [...$('swatches').children].forEach((x, j) => x.setAttribute('aria-pressed', i === j)); };
     return el;
   }));
-  input.focus({ preventScroll: true }); hint();
+  input.focus({ preventScroll: true }); if (isNew) sfx.add(); else sfx.tap(); hint();
 }
 function closeMode() {
   if (!mode) return;
@@ -387,11 +393,12 @@ function closeMode() {
   if (type === 'edit') {
     const name = $('habit-name').value.trim();
     $('habit-name').blur(); $('editor').hidden = true;
-    if (isNew && !name) { bubbles = bubbles.filter(x => x !== b); burst(b.x, b.y, RGB[b.h.color], 8, 40); }
+    if (isNew && !name) { bubbles = bubbles.filter(x => x !== b); burst(b.x, b.y, RGB[b.h.color], 8, 40); sfx.fizzle(); }
     else {
       if (name) b.h.name = name;
       b.lk = null;
       if (isNew) state.habits.push(b.h);
+      sfx.keep();
       syncToday(); save(); readCreature(); drawMonths();
     }
   }
@@ -402,28 +409,59 @@ function pop(b) {
   popped = performance.now();
   const at = state.habits.indexOf(b.h), before = state.days[today] && structuredClone(state.days[today]), day = today;
   state.habits.splice(at, 1); bubbles = bubbles.filter(x => x !== b);
-  burst(b.x, b.y, RGB[b.h.color], 34, 170); navigator.vibrate?.(12);
+  burst(b.x, b.y, RGB[b.h.color], 34, 170); sfx.pop(); navigator.vibrate?.(12);
   syncToday(); save(); readCreature(); drawMonths(); hint();
   toast(`Popped ${b.h.name}`, () => {
-    state.habits.splice(at, 0, b.h);
+    sfx.undo(); state.habits.splice(at, 0, b.h);
     if (before && day === today) { const v = before.r[b.h.id]; syncToday(); if (v) state.days[today].r[b.h.id] = v; }
     b.r = 4; bubbles.push(b); syncToday(); save(); readCreature(); drawMonths(); hint();
   });
 }
 const hit = (x, y) => bubbles.filter(b => Math.hypot(b.x - x, b.y - y) < b.r + 5).sort((a, b) => Math.hypot(a.x - x, a.y - y) - Math.hypot(b.x - x, b.y - y))[0];
 const at = e => { const r = canvas.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
+/* Holding the creature: a drag moves its resting spot, a tap makes it giggle. */
+const onBlob = (x, y) => !mode && !hit(x, y) && Math.abs(x - blob.x) < blob.s * 1.2 && y > blob.y - blob.s * 1.2 && y < blob.y + blob.s * 1.5;
+let blobTouch = false;      // this press belongs to the creature, so its click is ignored
+// Stops the sideways swipe between views only when the finger lands on the creature
+canvas.addEventListener('touchstart', e => {
+  const p = at(e.touches[0]);
+  if (e.touches.length === 1 && onBlob(p.x, p.y)) e.preventDefault();
+}, { passive: false });
+function grab(e, p) {
+  drag = { id: e.pointerId, dx: blob.x - p.x, dy: blob.y - p.y, x: blob.x, y: blob.y, from: p, moved: false };
+  try { canvas.setPointerCapture(e.pointerId); } catch { /* the pointer is already gone */ }
+}
+function dragTo(e) {
+  const p = at(e);
+  if (!drag.moved && Math.hypot(p.x - drag.from.x, p.y - drag.from.y) > 6) { drag.moved = true; sfx.grab(); }
+  const s = blob.s;
+  drag.x = clamp(p.x + drag.dx, s * 1.1, W - s * 1.1); drag.y = clamp(p.y + drag.dy, s * 1.5, H - s * 2);
+}
+function letGo(e) {
+  if (!drag || e.pointerId !== drag.id) return;
+  if (drag.moved) {
+    home.x = prefs.x = drag.x / W; home.y = prefs.y = drag.y / H; savePrefs();
+    blob.chomp = .6; blob.joy = .7; sfx.drop();
+  } else if (e.type === 'pointerup') { blob.joy = 1; blob.chomp = .6; burst(blob.x, blob.y - blob.s * .6, blob.rgb, 8, 60); sfx.poke(); }
+  drag = null;
+}
 let pending = null, holdTimer, held = false, start = null;
 canvas.addEventListener('pointerdown', e => {
   held = false; start = [e.clientX, e.clientY]; look = at(e);
-  const b = !mode && hit(look.x, look.y);
   clearTimeout(holdTimer);
+  if (drag) return;
+  blobTouch = e.isPrimary && onBlob(look.x, look.y);
+  if (blobTouch) return grab(e, look);
+  const b = !mode && hit(look.x, look.y);
   if (b) { b.squish = 1; holdTimer = setTimeout(() => { held = true; if (!mode && !pending) openEditor(b, false); }, 520); }
 });
 const stopHold = () => clearTimeout(holdTimer);
-canvas.addEventListener('pointermove', e => { if (start && Math.hypot(e.clientX - start[0], e.clientY - start[1]) > 10) stopHold(); });
+canvas.addEventListener('pointermove', e => { if (drag) { if (e.pointerId === drag.id) dragTo(e); return; } if (start && Math.hypot(e.clientX - start[0], e.clientY - start[1]) > 10) stopHold(); });
 for (const n of ['pointerup', 'pointercancel', 'pointerleave']) canvas.addEventListener(n, stopHold);
+for (const n of ['pointerup', 'pointercancel']) canvas.addEventListener(n, letGo);
 canvas.addEventListener('contextmenu', e => e.preventDefault());
 canvas.addEventListener('click', e => {
+  if (blobTouch) { blobTouch = false; return; }
   if (held) { held = false; return; }
   if (start && Math.hypot(e.clientX - start[0], e.clientY - start[1]) > 12) return;   // a drag, not a tap
   if (mode) return closeMode();
@@ -435,7 +473,6 @@ canvas.addEventListener('click', e => {
   const b = hit(x, y);
   if (b) { pending = { b, timer: setTimeout(() => { pending = null; if (!mode && bubbles.includes(b)) openRating(b); }, 270) }; return; }
   if (performance.now() - popped < 500) return;
-  if (Math.hypot(blob.x - x, blob.y - y) < blob.s * 1.15) { blob.joy = 1; blob.chomp = .6; return burst(blob.x, blob.y - blob.s * .6, blob.rgb, 8, 60); }
   const used = COLORS.map((_, i) => state.habits.filter(h => h.color === i).length);
   const h = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 7), name: '', color: used.indexOf(Math.min(...used)), created: today };
   openEditor(addBubble(h, x, y), true);
@@ -508,10 +545,8 @@ function onPage() {
   const i = Math.round(pager.scrollLeft / pager.clientWidth);
   if (i === page) return;
   page = i; if (i) closeMode();
-  $('go-tank').setAttribute('aria-current', i === 0); $('go-month').setAttribute('aria-current', i === 1);
 }
 pager.addEventListener('scroll', onPage, { passive: true });
-$('go-tank').onclick = () => go(0); $('go-month').onclick = () => go(1);
 addEventListener('keydown', e => {
   if (e.key === 'Escape') closeMode();
   if (e.target.tagName === 'INPUT' || document.querySelector('dialog[open]')) return;
