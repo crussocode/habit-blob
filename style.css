@@ -70,7 +70,7 @@ button { border: 0; background: none; padding: 0; cursor: pointer; touch-action:
 }
 .grid button.logged { background: rgba(var(--glow), var(--a)); color: var(--ink); }
 .grid button.bright { color: #06110f; font-weight: 600; box-shadow: 0 0 16px rgba(var(--glow), .35); }
-.grid button.today { outline: 1.5px solid rgb(var(--glow)); outline-offset: 2px; }
+.grid button.today { outline: 1.5px solid rgb(var(--glow)); outline-offset: -1.5px; }
 .grid button:disabled { color: #4b5369; cursor: default; }
 #month footer { display: flex; justify-content: center; gap: 8px; flex-wrap: wrap; }
 #month footer button { height: 44px; padding: 0 16px; border-radius: 22px; background: var(--panel); color: #c4cbdd; font-size: 15px; }
