@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Habit Blob</title>
+<meta name="description" content="A floating habit tracker with a small creature that eats your ratings.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#080a12">
+<meta name="color-scheme" content="dark">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Habit Blob">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main id="pager">
+  <section id="tank" aria-label="Aquarium">
+    <canvas id="water" aria-label="Floating habit bubbles and your creature. Ratings can also be set from today in the month view."></canvas>
+    <p id="hint"></p>
+    <div id="fan" role="group" hidden></div>
+    <form id="editor" autocomplete="off" hidden>
+      <input id="habit-name" type="text" maxlength="28" placeholder="New habit" aria-label="Habit name" enterkeyhint="done" autocapitalize="sentences">
+      <div id="swatches" role="group" aria-label="Bubble color"></div>
+    </form>
+  </section>
+  <section id="month" aria-label="Month view">
+    <div id="months"></div>
+    <footer>
+      <button id="open-reminders">Reminders</button>
+      <button id="backup">Back up</button>
+      <button id="restore">Restore</button>
+      <input id="restore-file" type="file" accept=".json,application/json" hidden>
+    </footer>
+  </section>
+</main>
+<nav aria-label="Views">
+  <button id="go-tank" aria-label="Aquarium"><i></i></button>
+  <button id="go-month" aria-label="Month"><i></i></button>
+</nav>
+<div id="toast" role="status" hidden><span></span><button hidden>Undo</button></div>
+<dialog id="day-sheet" aria-labelledby="day-title">
+  <h2 id="day-title"></h2>
+  <p id="day-note"></p>
+  <ul id="day-list"></ul>
+  <button class="close">Done</button>
+</dialog>
+<dialog id="remind-sheet" aria-labelledby="remind-title">
+  <h2 id="remind-title">Reminders at 10pm and 12am</h2>
+  <div id="remind-body"></div>
+  <button class="close">Done</button>
+</dialog>
+<script src="app.js"></script>
+<script src="reminders.js"></script>
+</body>
+</html>

@@ -1,0 +1,20 @@
+name: Reminders
+on:
+  schedule:
+    - cron: '17 * * * *'   # hourly; the script only waits when 10pm or 12am is coming up
+  workflow_dispatch:        # "Run workflow" sends a test notification right away
+permissions:
+  contents: read
+concurrency:
+  group: reminders-${{ github.event_name }}
+jobs:
+  remind:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+      - run: node .github/remind.mjs
+        env:
+          REMINDER_CODE: ${{ secrets.REMINDER_CODE }}
+          SEND_NOW: ${{ github.event_name == 'workflow_dispatch' }}
+          SITE: https://${{ github.repository_owner }}.github.io/
