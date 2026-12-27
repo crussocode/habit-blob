@@ -21,7 +21,7 @@ const shift = (key, n) => { const d = dateOf(key); d.setDate(d.getDate() + n); r
 
 /* ---------- Saved data ----------
    habits: the live bubbles. days[key]: { h: habits as they were that day, r: { habitId: 1-5 } }.
-   Days keep their own copy of names and colors, so removing a habit never changes the log. */
+   Days keep their own copy of names and colors, so removing a habit never changes earlier days. */
 function clean(raw) {
   const out = { habits: [], days: {} };
   const habit = h => h && typeof h.id === 'string' && typeof h.name === 'string'
@@ -47,11 +47,11 @@ function save() {
   catch { toast("Couldn't save. Your phone's storage may be full."); }
 }
 const snap = ({ id, name, color }) => ({ id, name, color });
+/* Today lists only the live bubbles, so a popped habit leaves today's log, rated or not.
+   Earlier days are never touched. */
 function syncToday() {
   const old = state.days[today];
-  const live = new Set(state.habits.map(h => h.id));
-  const removed = old ? old.h.filter(h => !live.has(h.id) && old.r[h.id]) : [];
-  const h = [...state.habits.map(snap), ...removed];
+  const h = state.habits.map(snap);
   if (h.length) state.days[today] = { h, r: Object.fromEntries(Object.entries(old?.r || {}).filter(([id]) => h.some(x => x.id === id))) };
   else delete state.days[today];
 }
@@ -408,6 +408,8 @@ let popped = 0;
 function pop(b) {
   popped = performance.now();
   const at = state.habits.indexOf(b.h), before = state.days[today] && structuredClone(state.days[today]), day = today;
+  // Write down any earlier days the app was never opened, so this habit still shows there
+  for (let k = b.h.created; k < today; k = shift(k, 1)) if (!state.days[k]) state.days[k] = getDay(k);
   state.habits.splice(at, 1); bubbles = bubbles.filter(x => x !== b);
   burst(b.x, b.y, RGB[b.h.color], 34, 170); sfx.pop(); navigator.vibrate?.(12);
   syncToday(); save(); readCreature(); drawMonths(); hint();
